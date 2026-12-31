@@ -26,7 +26,7 @@ namespace fluke {
         this->index++;
     }
 
-    Result<std::vector<Token>> Lexer::tokenize() {
+    const Result<std::vector<Token>> Lexer::tokenize() {
         const std::unordered_map<std::string, TokenType> KEYWORDS = {
             {"let", TokenType::LET},
             {"true", TokenType::TRUE},

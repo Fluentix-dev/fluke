@@ -5,10 +5,10 @@ namespace fluke {
     struct Error {
     public:
         Error(const Position &start, const Position &end, const std::string &type, const std::string &details);
-        Position start() const;
-        Position end() const;
-        std::string type() const;
-        std::string details() const;
+        const Position& start() const;
+        const Position& end() const;
+        const std::string& type() const;
+        const std::string& details() const;
         void display_error() const;
     private:
         Position start_;

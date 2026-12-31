@@ -5,13 +5,15 @@
 #include "../parser/expressions.hpp"
 #include "../errors/results.hpp"
 #include "../parser/types.hpp"
+#include <algorithm>
 #include <cstddef>
 #include <memory>
 #include <string>
+#include <vector>
 namespace fluke {
     ExpressionTypechecker::ExpressionTypechecker() {
         this->operation_map = {};
-        for (size_t i = 0; i < 4; i++) {
+        for (size_t i = 0; i < 3; i++) {
             std::string op;
             switch (i) {
                 case 0:
@@ -22,9 +24,6 @@ namespace fluke {
                     break;
                 case 2:
                     op = "*";
-                    break;
-                case 3:
-                    op = "/";
                     break;
             }
 
@@ -102,8 +101,42 @@ namespace fluke {
             }
         }
 
-        this->operation_map["bool"]["&&"]["bool"] = "bool";
-        this->operation_map["bool"]["||"]["bool"] = "bool";
+        for (size_t i = 0; i < 3; i++) {
+            std::string type1;
+            switch (i) {
+                case 0:
+                    type1 = "int";
+                    break;
+                case 1:
+                    type1 = "float";
+                    break;
+                case 2:
+                    type1 = "bool";
+                    break;
+            }
+
+            for (size_t j = 0; j < 3; j++) {
+                std::string type2;
+                switch (j) {
+                    case 0:
+                        type2 = "int";
+                        break;
+                    case 1:
+                        type2 = "float";
+                        break;
+                    case 2:
+                        type2 = "bool";
+                        break;
+                }
+
+                this->operation_map[type1]["&&"][type2] = "bool";
+                this->operation_map[type1]["||"][type2] = "bool";
+                this->operation_map[type1]["/"][type2] = "float";
+            }
+        }
+
+        this->operation_map["<unary>"]["!"]["int"] = "bool";
+        this->operation_map["<unary>"]["!"]["float"] = "bool";
         this->operation_map["<unary>"]["!"]["bool"] = "bool";
         for (size_t i = 0; i < 3; i++) {
             std::string type;
@@ -126,10 +159,8 @@ namespace fluke {
         }
     }
 
-    Result<std::string> ExpressionTypechecker::get_type(const std::shared_ptr<Expression> &expr, TypecheckerScope &scope) const {
+    const Result<std::string> ExpressionTypechecker::get_type(const std::shared_ptr<Expression> &expr, TypecheckerScope &scope) const {
         switch (expr->type()) {
-            case NodeType::GROUPING_EXPRESSION:
-                return this->get_type(std::static_pointer_cast<GroupExpression>(expr)->value(), scope);
             case NodeType::BINARY_EXPRESSION: {
                 const std::shared_ptr<BinaryExpression> binary_expression = std::static_pointer_cast<BinaryExpression>(expr);
                 const Result<std::string> lhs = this->get_type(binary_expression->lhs(), scope);
@@ -203,7 +234,7 @@ namespace fluke {
     }
 
     TypecheckerScope::TypecheckerScope(const std::shared_ptr<TypecheckerScope> &parent) : type_map({}), unused_variables({}), parent(parent) {}
-    Error TypecheckerScope::declare(const std::shared_ptr<Statement> &stmt, const ExpressionTypechecker &expression_typechecker) {
+    const Error TypecheckerScope::declare(const std::shared_ptr<Statement> &stmt, const ExpressionTypechecker &expression_typechecker) {
         switch (stmt->type()) {
             case NodeType::NORMAL_VARIABLE_DECLARATION_STATEMENT: {
                 const std::shared_ptr<NormalVariableDeclaration> normal_variable_declaration = std::static_pointer_cast<NormalVariableDeclaration>(stmt);
@@ -273,7 +304,7 @@ namespace fluke {
         }
     }
 
-    Error TypecheckerScope::assign(const std::shared_ptr<AssignmentStatement> &expr, const ExpressionTypechecker &expression_typechecker) {
+    const Error TypecheckerScope::assign(const std::shared_ptr<AssignmentStatement> &expr, const ExpressionTypechecker &expression_typechecker) {
         const std::shared_ptr<IdentifierExpression> identifier_expression = std::static_pointer_cast<IdentifierExpression>(expr->assigner());
         std::shared_ptr<Statement> unused_variable = nullptr;
         if (this->unused_variables.count(identifier_expression->symbol())) {
@@ -306,7 +337,7 @@ namespace fluke {
         return this->parent->assign(expr, expression_typechecker);
     }
 
-    Result<std::string> TypecheckerScope::get_value(const std::shared_ptr<IdentifierExpression> &expr) {
+    const Result<std::string> TypecheckerScope::get_value(const std::shared_ptr<IdentifierExpression> &expr) {
         if (this->type_map.count(expr->symbol())) {
             if (this->unused_variables.count(expr->symbol())) {
                 this->unused_variables.erase(expr->symbol());
@@ -322,57 +353,98 @@ namespace fluke {
         return this->parent->get_value(expr);
     }
 
-    std::shared_ptr<Statement> TypecheckerScope::get_unused_variable() const {
+    const std::shared_ptr<Statement> TypecheckerScope::get_unused_variable() const {
         if (this->unused_variables.empty()) {
             return nullptr;
         }
 
         return this->unused_variables.begin()->second;
     }
+
+    void TypecheckerScope::remove_unused_variable(const std::string &var_name) {
+        const auto it = this->unused_variables.find(var_name);
+        this->unused_variables.erase(it);
+    }
     
-    Typechecker::Typechecker(const std::shared_ptr<BlockStatement> &ast) : ast(ast) {}
-    Error Typechecker::typecheck() {
+    Typechecker::Typechecker(const std::shared_ptr<BlockStatement> &ast) : ast(ast), warnings_({}) {}
+    const Error Typechecker::typecheck() {
         std::shared_ptr<TypecheckerScope> proband_scope = nullptr;
         return this->typecheck_(this->ast, proband_scope, ExpressionTypechecker(), false);
     }
 
-    Error Typechecker::typecheck_(const std::shared_ptr<Statement> &stmt, std::shared_ptr<TypecheckerScope> &scope, const ExpressionTypechecker &expression_typechecker, const bool in_loop) {
+    const std::vector<Warning>& Typechecker::warnings() const {
+        return this->warnings_;
+    }
+
+    const Error Typechecker::typecheck_(const std::shared_ptr<Statement> &stmt, std::shared_ptr<TypecheckerScope> &scope, const ExpressionTypechecker &expression_typechecker, const bool in_loop) {
         switch (stmt->type()) {
             case NodeType::BLOCK_STATEMENT: {
                 const std::shared_ptr<BlockStatement> block = std::static_pointer_cast<BlockStatement>(stmt);
-                std::shared_ptr<TypecheckerScope> child_scope = std::make_shared<TypecheckerScope>(scope);
-                size_t body_size = block->body().size();
-                for (size_t i = 0; i < body_size; i++) {
-                    const std::shared_ptr<Statement> line = block->body()[i];
-                    const Error error = this->typecheck_(line, child_scope, expression_typechecker, in_loop);
-                    if (!error.type().empty()) {
-                        return error;
-                    }
-
-                    if (line->type() == NodeType::BREAK_STATEMENT || line->type() == NodeType::CONTINUE_STATEMENT) {
-                        if (i != body_size-1) {
-                            return Error(block->body()[i+1]->start(), block->body()[body_size-1]->end(), "Control Flow Error", "unreachable code");
+                bool first_pass = true;
+                while (true) {
+                    bool no_warnings = true;
+                    std::shared_ptr<TypecheckerScope> child_scope = std::make_shared<TypecheckerScope>(scope);
+                    const size_t body_size = block->body().size();
+                    size_t unreachable_code_pos = 0;
+                    bool has_unreachable_code = false;
+                    for (size_t i = 0; i < body_size; i++) {
+                        const std::shared_ptr<Statement> line = block->body()[i];
+                        const Error error = this->typecheck_(line, child_scope, expression_typechecker, in_loop);
+                        if (!error.type().empty()) {
+                            return error;
                         }
 
+                        if (line->type() == NodeType::BREAK_STATEMENT || line->type() == NodeType::CONTINUE_STATEMENT) {
+                            if (i != body_size-1) {
+                                if (first_pass) {
+                                    this->warnings_.push_back(Warning(block->body()[i+1]->start(), block->body()[body_size-1]->end(), "Control Flow Error", "unreachable code"));
+                                }
+
+                                unreachable_code_pos = i+1;
+                                has_unreachable_code = true;
+                                no_warnings = false;
+                            }
+
+                            break;
+                        }
+                    }
+
+                    if (has_unreachable_code) {
+                        block->truncate_to_end(unreachable_code_pos);
+                    }
+
+                    while (true) {
+                        const std::shared_ptr<Statement> unused_variable = child_scope->get_unused_variable();
+                        if (unused_variable == nullptr) {
+                            break;
+                        }
+
+                        std::string var_name;
+                        switch (unused_variable->type()) {
+                            case NodeType::NORMAL_VARIABLE_DECLARATION_STATEMENT:
+                                var_name = std::static_pointer_cast<NormalVariableDeclaration>(unused_variable)->var_name();
+                                break;
+                            case NodeType::VARIABLE_DECLARATION_WITH_EXPRESSION_CONDITION_STATEMENT:
+                                var_name = std::static_pointer_cast<VariableDeclarationWithExpressionCondition>(unused_variable)->var_name();
+                                break;
+                            default:
+                                return Error(unused_variable->start(), unused_variable->end(), "Typechecker Error", "it broke again: '" + std::to_string(static_cast<int>(unused_variable->type())) + "'");
+                        }
+
+                        if (first_pass) {
+                            warnings_.push_back(Warning(unused_variable->start(), unused_variable->end(), "Variable Error", "unused variable '" + var_name + "'"));
+                        }
+
+                        block->remove_all_unused_variables(var_name);
+                        child_scope->remove_unused_variable(var_name);
+                        no_warnings = false;
+                    }
+
+                    if (no_warnings) {
                         break;
                     }
-                }
-
-                const std::shared_ptr<Statement> unused_variable = child_scope->get_unused_variable();
-                if (unused_variable != nullptr) {
-                    std::string var_name;
-                    switch (unused_variable->type()) {
-                        case NodeType::NORMAL_VARIABLE_DECLARATION_STATEMENT:
-                            var_name = std::static_pointer_cast<NormalVariableDeclaration>(unused_variable)->var_name();
-                            break;
-                        case NodeType::VARIABLE_DECLARATION_WITH_EXPRESSION_CONDITION_STATEMENT:
-                            var_name = std::static_pointer_cast<VariableDeclarationWithExpressionCondition>(unused_variable)->var_name();
-                            break;
-                        default:
-                            return Error(unused_variable->start(), unused_variable->end(), "Typechecker Error", "it broke again: '" + std::to_string(static_cast<int>(unused_variable->type())) + "'");
-                    }
-
-                    return Error(unused_variable->start(), unused_variable->end(), "Variable Error", "unused variable '" + var_name + "', if this variable declaration was not intended, go to file '" + unused_variable->start().file_name() + "' and find line " + std::to_string(unused_variable->start().line()) + " to remove the declaration");
+                    
+                    first_pass = false;
                 }
 
                 return Error(block->start(), block->start(), "", "");

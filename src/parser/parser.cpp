@@ -12,7 +12,7 @@ namespace fluke {
         this->index++;
     }
 
-    Result<std::shared_ptr<Statement>> Parser::check_semicolon(const std::shared_ptr<Statement> &stmt) {
+    const Result<std::shared_ptr<Statement>> Parser::check_semicolon(const std::shared_ptr<Statement> &stmt) {
         if (this->index >= this->tokens.size()) {
             return Result<std::shared_ptr<Statement>>(nullptr, Error(this->tokens[0].start(), this->tokens[0].start(), "Syntax Error", "expected ';'"));
         }
@@ -25,7 +25,7 @@ namespace fluke {
         return Result<std::shared_ptr<Statement>>(nullptr, Error(this->tokens[this->index].start(), this->tokens[this->index].end(), "Syntax Error", "expected ';', got '" + this->tokens[this->index].value() + "'"));
     }
 
-    Result<std::shared_ptr<BlockStatement>> Parser::generate_ast() {
+    const Result<std::shared_ptr<BlockStatement>> Parser::generate_ast() {
         std::vector<std::shared_ptr<Statement>> body = {};
         while (this->index < this->tokens.size() && this->tokens[this->index].type() != TokenType::END_OF_FILE) {
             while (this->index < this->tokens.size() && this->tokens[this->index].type() == TokenType::SEMICOLON) {
@@ -47,7 +47,7 @@ namespace fluke {
         return Result<std::shared_ptr<BlockStatement>>(std::make_shared<BlockStatement>(this->tokens[0].start(), this->tokens[this->tokens.size()-1].end(), body), Error(this->tokens[0].start(), this->tokens[0].start(), "", ""));
     }
 
-    Result<std::shared_ptr<Statement>> Parser::statement() {
+    const Result<std::shared_ptr<Statement>> Parser::statement() {
         switch (this->tokens[this->index].type()) {
             case TokenType::LET: {
                 const Result<std::shared_ptr<Statement>> let_statement = this->let();
@@ -88,11 +88,11 @@ namespace fluke {
         }
     }
 
-    Result<std::shared_ptr<Expression>> Parser::expression() {
+    const Result<std::shared_ptr<Expression>> Parser::expression() {
         return this->or_();
     }
 
-    Result<std::shared_ptr<Expression>> Parser::or_() {
+    const Result<std::shared_ptr<Expression>> Parser::or_() {
         Result<std::shared_ptr<Expression>> lhs = this->and_();
         if (!lhs.error().type().empty()) {
             return lhs;
@@ -113,7 +113,7 @@ namespace fluke {
         return lhs;
     }
 
-    Result<std::shared_ptr<Expression>> Parser::and_() {
+    const Result<std::shared_ptr<Expression>> Parser::and_() {
         Result<std::shared_ptr<Expression>> lhs = this->comparative();
         if (!lhs.error().type().empty()) {
             return lhs;
@@ -134,7 +134,7 @@ namespace fluke {
         return lhs;
     }
 
-    Result<std::shared_ptr<Expression>> Parser::comparative() {
+    const Result<std::shared_ptr<Expression>> Parser::comparative() {
         Result<std::shared_ptr<Expression>> lhs = this->additive();
         if (!lhs.error().type().empty()) {
             return lhs;
@@ -155,7 +155,7 @@ namespace fluke {
         return lhs;
     }
 
-    Result<std::shared_ptr<Expression>> Parser::additive() {
+    const Result<std::shared_ptr<Expression>> Parser::additive() {
         Result<std::shared_ptr<Expression>> lhs = this->multiplicative();
         if (!lhs.error().type().empty()) {
             return lhs;
@@ -176,7 +176,7 @@ namespace fluke {
         return lhs;
     }
 
-    Result<std::shared_ptr<Expression>> Parser::multiplicative() {
+    const Result<std::shared_ptr<Expression>> Parser::multiplicative() {
         Result<std::shared_ptr<Expression>> lhs = this->unary();
         if (!lhs.error().type().empty()) {
             return lhs;
@@ -197,7 +197,7 @@ namespace fluke {
         return lhs;
     }
 
-    Result<std::shared_ptr<Expression>> Parser::unary() {
+    const Result<std::shared_ptr<Expression>> Parser::unary() {
         if (this->index < this->tokens.size() && (this->tokens[this->index].type() == TokenType::PLUS || this->tokens[this->index].type() == TokenType::MINUS || this->tokens[this->index].type() == TokenType::NOT)) {
             const Position start = this->tokens[this->index].start();
             const std::string op = this->tokens[this->index].value();
@@ -214,7 +214,7 @@ namespace fluke {
         return this->primary();
     }
 
-    Result<std::shared_ptr<Expression>> Parser::primary() {
+    const Result<std::shared_ptr<Expression>> Parser::primary() {
         if (this->index < this->tokens.size()) {
             switch (this->tokens[this->index].type()) {
                 case TokenType::INT: {
@@ -248,7 +248,7 @@ namespace fluke {
                 } case TokenType::LEFT_PAREN: {
                     const Position start = this->tokens[this->index].start();
                     this->advance();
-                    const Result<std::shared_ptr<Expression>> value = this->expression();
+                    Result<std::shared_ptr<Expression>> value = this->expression();
                     if (!value.error().type().empty()) {
                         return value;
                     }
@@ -256,7 +256,8 @@ namespace fluke {
                     if (this->index < this->tokens.size() && this->tokens[this->index].type() == TokenType::RIGHT_PAREN) {
                         const Position end = this->tokens[this->index].end();
                         this->advance();
-                        return Result<std::shared_ptr<Expression>>(std::make_shared<GroupExpression>(start, end, value.result()), value.error());
+                        value.result()->adjust_position(start, end);
+                        return Result<std::shared_ptr<Expression>>(value.result(), value.error());
                     }
 
                     if (this->index < this->tokens.size()) {
@@ -272,11 +273,11 @@ namespace fluke {
         return Result<std::shared_ptr<Expression>>(nullptr, Error(this->tokens[0].start(), this->tokens[0].start(), "Syntax Error", "invalid syntax"));
     }
 
-    Result<std::shared_ptr<Type>> Parser::type() {
+    const Result<std::shared_ptr<Type>> Parser::type() {
         return this->primary_type();
     }
 
-    Result<std::shared_ptr<Type>> Parser::primary_type() {
+    const Result<std::shared_ptr<Type>> Parser::primary_type() {
         if (this->index >= this->tokens.size()) {
             return Result<std::shared_ptr<Type>>(nullptr, Error(this->tokens[0].start(), this->tokens[0].start(), "Syntax Error", "expected a type name"));
         }
@@ -292,7 +293,7 @@ namespace fluke {
         return Result<std::shared_ptr<Type>>(nullptr, Error(this->tokens[this->index].start(), this->tokens[this->index].end(), "Syntax Error", "expected a type name, got '" + this->tokens[this->index].value() + "'"));
     }
 
-    Result<std::shared_ptr<Statement>> Parser::let() {
+    const Result<std::shared_ptr<Statement>> Parser::let() {
         const Position start = this->tokens[this->index].start();
         this->advance();
         if (this->index >= this->tokens.size()) {
@@ -342,7 +343,7 @@ namespace fluke {
                 }
 
                 if (this->index >= this->tokens.size()) {
-                    return Result<std::shared_ptr<Statement>>(nullptr, Error(this->tokens[0].start(), this->tokens[0].end(), "Syntax Error", "expected ';' or ':='"));
+                    return Result<std::shared_ptr<Statement>>(nullptr, Error(this->tokens[0].start(), this->tokens[0].end(), "Syntax Error", "expected ';' or '='"));
                 }
 
                 switch (this->tokens[this->index].type()) {
@@ -357,14 +358,14 @@ namespace fluke {
 
                         return Result<std::shared_ptr<Statement>>(std::make_shared<VariableDeclarationWithExpressionCondition>(start, value.result()->end(), var_name, type.result(), condition.result(), value.result()), type.error());
                     } default:
-                        return Result<std::shared_ptr<Statement>>(nullptr, Error(this->tokens[this->index].start(), this->tokens[this->index].end(), "Syntax Error", "expected ';' or ':='"));
+                        return Result<std::shared_ptr<Statement>>(nullptr, Error(this->tokens[this->index].start(), this->tokens[this->index].end(), "Syntax Error", "expected ';' or '='"));
                 }
             } default:
-                return Result<std::shared_ptr<Statement>>(nullptr, Error(this->tokens[this->index].start(), this->tokens[this->index].end(), "Syntax Error", "expected ';', ':=', or 'where', got '" + this->tokens[this->index].value() + "'"));
+                return Result<std::shared_ptr<Statement>>(nullptr, Error(this->tokens[this->index].start(), this->tokens[this->index].end(), "Syntax Error", "expected ';', '=', or 'where', got '" + this->tokens[this->index].value() + "'"));
         }
     }
 
-    Result<std::shared_ptr<Statement>> Parser::block() {
+    const Result<std::shared_ptr<Statement>> Parser::block() {
         const Position start = this->tokens[this->index].start();
         this->advance();
         std::vector<std::shared_ptr<Statement>> body = {};
@@ -398,7 +399,7 @@ namespace fluke {
         return Result<std::shared_ptr<Statement>>(nullptr, Error(this->tokens[0].start(), this->tokens[0].start(), "Syntax Error", "missing '}'"));
     }
 
-    Result<std::shared_ptr<Statement>> Parser::if_statement() {
+    const Result<std::shared_ptr<Statement>> Parser::if_statement() {
         const Position start = this->tokens[this->index].start();
         this->advance();
 
@@ -412,12 +413,14 @@ namespace fluke {
             return body;
         }
 
+        const bool need_wrapping = body.result()->type() != NodeType::BLOCK_STATEMENT;
+        const std::vector<std::shared_ptr<Statement>> body_vector = {body.result()};
         if (this->index >= this->tokens.size()) {
-            return Result<std::shared_ptr<Statement>>(std::make_shared<IfElseStatement>(start, body.result()->end(), condition.result(), body.result(), nullptr), condition.error());
+            return Result<std::shared_ptr<Statement>>(std::make_shared<IfElseStatement>(start, body.result()->end(), condition.result(), (need_wrapping ? std::make_shared<BlockStatement>(body.result()->start(), body.result()->end(), body_vector) : body.result()), nullptr), condition.error());
         }
 
         if (this->tokens[this->index].type() != TokenType::ELSE) {
-            return Result<std::shared_ptr<Statement>>(std::make_shared<IfElseStatement>(start, body.result()->end(), condition.result(), body.result(), nullptr), condition.error());
+            return Result<std::shared_ptr<Statement>>(std::make_shared<IfElseStatement>(start, body.result()->end(), condition.result(), (need_wrapping ? std::make_shared<BlockStatement>(body.result()->start(), body.result()->end(), body_vector) : body.result()), nullptr), condition.error());
         }
 
         this->advance();
@@ -426,10 +429,12 @@ namespace fluke {
             return else_body;
         }
 
-        return Result<std::shared_ptr<Statement>>(std::make_shared<IfElseStatement>(start, else_body.result()->end(), condition.result(), body.result(), else_body.result()), condition.error());
+        const bool need_else_wrapping = else_body.result()->type() != NodeType::BLOCK_STATEMENT;
+        const std::vector<std::shared_ptr<Statement>> else_body_vector = {else_body.result()};
+        return Result<std::shared_ptr<Statement>>(std::make_shared<IfElseStatement>(start, else_body.result()->end(), condition.result(), (need_wrapping ? std::make_shared<BlockStatement>(body.result()->start(), body.result()->end(), body_vector) : body.result()), (need_else_wrapping ? std::make_shared<BlockStatement>(else_body.result()->start(), else_body.result()->end(), else_body_vector) : else_body.result())), condition.error());
     }
 
-    Result<std::shared_ptr<Statement>> Parser::while_statement() {
+    const Result<std::shared_ptr<Statement>> Parser::while_statement() {
         const Position start = this->tokens[this->index].start();
         this->advance();
 
@@ -443,24 +448,26 @@ namespace fluke {
             return body;
         }
 
-        return Result<std::shared_ptr<Statement>>(std::make_shared<WhileStatement>(start, body.result()->end(), condition.result(), body.result()), condition.error());
+        const bool need_wrapping = body.result()->type() != NodeType::BLOCK_STATEMENT;
+        const std::vector<std::shared_ptr<Statement>> body_vector = {body.result()};
+        return Result<std::shared_ptr<Statement>>(std::make_shared<WhileStatement>(start, body.result()->end(), condition.result(), (need_wrapping ? std::make_shared<BlockStatement>(body.result()->start(), body.result()->end(), body_vector) : body.result())), condition.error());
     }
 
-    Result<std::shared_ptr<Statement>> Parser::break_statement() {
+    const Result<std::shared_ptr<Statement>> Parser::break_statement() {
         const Position start = this->tokens[this->index].start();
         const Position end = this->tokens[this->index].end();
         this->advance();
         return Result<std::shared_ptr<Statement>>(std::make_shared<BreakStatement>(start, end), Error(start, start, "", ""));
     }
 
-    Result<std::shared_ptr<Statement>> Parser::continue_statement() {
+    const Result<std::shared_ptr<Statement>> Parser::continue_statement() {
         const Position start = this->tokens[this->index].start();
         const Position end = this->tokens[this->index].end();
         this->advance();
         return Result<std::shared_ptr<Statement>>(std::make_shared<ContinueStatement>(start, end), Error(start, start, "", ""));
     }
 
-    Result<std::shared_ptr<Statement>> Parser::forever() {
+    const Result<std::shared_ptr<Statement>> Parser::forever() {
         const Position start = this->tokens[this->index].start();
         this->advance();
 
@@ -469,10 +476,12 @@ namespace fluke {
             return body;
         }
 
-        return Result<std::shared_ptr<Statement>>(std::make_shared<ForeverStatement>(start, body.result()->end(), body.result()), body.error());
+        const bool need_wrapping = body.result()->type() != NodeType::BLOCK_STATEMENT;
+        const std::vector<std::shared_ptr<Statement>> body_vector = {body.result()};
+        return Result<std::shared_ptr<Statement>>(std::make_shared<ForeverStatement>(start, body.result()->end(), (need_wrapping ? std::make_shared<BlockStatement>(body.result()->start(), body.result()->end(), body_vector) : body.result())), body.error());
     }
 
-    Result<std::shared_ptr<Statement>> Parser::assignment(const std::shared_ptr<Expression> &assigner) {
+    const Result<std::shared_ptr<Statement>> Parser::assignment(const std::shared_ptr<Expression> &assigner) {
         this->advance();
         const Result<std::shared_ptr<Expression>> assignee = this->expression();
         if (!assignee.error().type().empty()) {

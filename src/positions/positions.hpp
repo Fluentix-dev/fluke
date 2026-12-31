@@ -6,10 +6,10 @@ namespace fluke {
     struct Position {
     public:
         Position(const std::string &file_name, const std::vector<std::string> &lines, const size_t line, const size_t column);
-        std::string file_name() const;
+        const std::string& file_name() const;
         size_t line() const;
         size_t column() const;
-        std::vector<std::string> lines() const;
+        const std::vector<std::string>& lines() const;
         void advance(const char c);
     private:
         std::string file_name_;

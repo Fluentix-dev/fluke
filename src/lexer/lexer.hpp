@@ -7,7 +7,7 @@ namespace fluke {
     struct Lexer {
     public:
         Lexer(const std::string &file_name, const std::string &src);
-        Result<std::vector<Token>> tokenize();
+        const Result<std::vector<Token>> tokenize();
     private:
         std::string src;
         size_t index;

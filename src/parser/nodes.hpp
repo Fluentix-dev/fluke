@@ -16,17 +16,17 @@ namespace fluke {
         INT_EXPRESSION,
         FLOAT_EXPRESSION,
         IDENTIFIER_EXPRESSION,
-        BOOLEAN_EXPRESSION,
-        GROUPING_EXPRESSION
+        BOOLEAN_EXPRESSION
     };
     
     struct Statement {
     public:
         Statement(const Position &start, const Position &end, const NodeType type);
         virtual ~Statement() = default;
-        Position start() const;
-        Position end() const;
+        const Position& start() const;
+        const Position& end() const;
         NodeType type() const;
+        void adjust_position(const Position &start, const Position &end);
     private:
         Position start_;
         Position end_;

@@ -3,11 +3,11 @@
 #include <string>
 namespace fluke {
     Token::Token(const Position &start, const Position &end, const TokenType type, const std::string &value) : start_(start), end_(end), type_(type), value_(value) {}
-    Position Token::start() const {
+    const Position& Token::start() const {
         return this->start_;
     }
 
-    Position Token::end() const {
+    const Position& Token::end() const {
         return this->end_;
     }
 
@@ -15,7 +15,7 @@ namespace fluke {
         return this->type_;
     }
 
-    std::string Token::value() const {
+    const std::string& Token::value() const {
         return this->value_;
     }
 }

@@ -1,7 +1,7 @@
 # config.mk
 
 CXX      = g++
-CXXFLAGS = -Wall -Wextra -std=c++17 -O2 -fno-pie
+CXXFLAGS = -Wall -Wextra -std=c++23 -O2 -fno-pie
 LDFLAGS  = -no-pie
 INCLUDES = -Isrc
 

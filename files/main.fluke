@@ -1,3 +1,5 @@
-let player_num: int where player_num >= 2 = 5;
-player_num = player_num + 1;
-player_num;
+# LET'S TEST THE CONSTANT FOLDER
+1 + 1;
+0.1 + 0.2;
+1 + 2 * 3;
+(1 + 2) * 3;

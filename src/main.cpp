@@ -1,4 +1,5 @@
 #include "errors/results.hpp"
+#include "errors/warnings.hpp"
 #include "lexer/lexer.hpp"
 #include "lexer/tokens.hpp"
 #include "parser/nodes.hpp"
@@ -6,8 +7,12 @@
 #include "parser/statements.hpp"
 #include "parser/expressions.hpp"
 #include "parser/types.hpp"
+#include "positions/positions.hpp"
 #include "typechecker/typechecker.hpp"
 #include "errors/errors.hpp"
+#include "constant_folder/constant_folder.hpp"
+#include "constant_folder/compiled_time_expressions.hpp"
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -34,7 +39,7 @@ void debug_expr(const std::shared_ptr<fluke::Expression> &expr) {
     }
 
     switch (expr->type()) {
-          case fluke::NodeType::BINARY_EXPRESSION: {
+        case fluke::NodeType::BINARY_EXPRESSION: {
             const std::shared_ptr<fluke::BinaryExpression> binary_expression = std::static_pointer_cast<fluke::BinaryExpression>(expr);
             std::cout << "(";
             debug_expr(binary_expression->lhs());
@@ -44,7 +49,7 @@ void debug_expr(const std::shared_ptr<fluke::Expression> &expr) {
             break;
         } case fluke::NodeType::UNARY_EXPRESSION: {
             const std::shared_ptr<fluke::UnaryExpression> unary_expression = std::static_pointer_cast<fluke::UnaryExpression>(expr);
-            std::cout << "(" << unary_expression->op();
+            std::cout << unary_expression->op() << "(";
             debug_expr(unary_expression->value());
             std::cout << ")";
             break;
@@ -63,10 +68,6 @@ void debug_expr(const std::shared_ptr<fluke::Expression> &expr) {
         } case fluke::NodeType::BOOLEAN_EXPRESSION: {
             const std::shared_ptr<fluke::BooleanExpression> boolean_expression = std::static_pointer_cast<fluke::BooleanExpression>(expr);
             std::cout << (boolean_expression->value() ? "true" : "false");
-            break;
-        } case fluke::NodeType::GROUPING_EXPRESSION: {
-            const std::shared_ptr<fluke::GroupExpression> group_expression = std::static_pointer_cast<fluke::GroupExpression>(expr);
-            debug_expr(group_expression->value());
             break;
         } default:
             std::cout << "fuck you it broke hahahahhaha\n";
@@ -152,8 +153,88 @@ void debug_stmt(const std::shared_ptr<fluke::Statement> &stmt, const size_t inde
             std::cout << " = ";
             debug_expr(assignment->assignee());
             break;
+        } default: {
+            const std::shared_ptr<fluke::Expression> expr = std::dynamic_pointer_cast<fluke::Expression>(stmt);
+            if (expr) {
+                debug_expr(expr);
+            } else {
+                std::cout << "unimplemented node " << static_cast<int>(stmt->type());
+            }
+        }
+    }
+}
+
+void debug_constant_folder_expr(const std::shared_ptr<fluke::CompiledTimeExpression> &expr) {
+    if (expr == nullptr) {
+        std::cout << "NULLPTR";
+        return;
+    }
+
+    switch (expr->type()) {
+        case fluke::CompiledTimeNodeType::BINARY_EXPRESSION: {
+            const std::shared_ptr<fluke::CompiledTimeBinaryExpression> binary_expression = std::static_pointer_cast<fluke::CompiledTimeBinaryExpression>(expr);
+            std::cout << "(";
+            debug_constant_folder_expr(binary_expression->lhs());
+            std::cout << " " << binary_expression->op() << " ";
+            debug_constant_folder_expr(binary_expression->rhs());
+            std::cout << ")";
+            break;
+        } case fluke::CompiledTimeNodeType::UNARY_EXPRESSION: {
+            const std::shared_ptr<fluke::CompiledTimeUnaryExpression> unary_expression = std::static_pointer_cast<fluke::CompiledTimeUnaryExpression>(expr);
+            std::cout << unary_expression->op() << "(";
+            debug_constant_folder_expr(unary_expression->value());
+            std::cout << ")";
+            break;
+        } case fluke::CompiledTimeNodeType::INT: {
+            const std::shared_ptr<fluke::CompiledTimeIntExpression> int_expression = std::static_pointer_cast<fluke::CompiledTimeIntExpression>(expr);
+            std::cout << int_expression->value();
+            break;
+        } case fluke::CompiledTimeNodeType::FLOAT: {
+            const std::shared_ptr<fluke::CompiledTimeFloatExpression> float_expression = std::static_pointer_cast<fluke::CompiledTimeFloatExpression>(expr);
+            std::cout << float_expression->value();
+            break;
+        } case fluke::CompiledTimeNodeType::IDENTIFIER: {
+            const std::shared_ptr<fluke::CompiledTimeIdentifierExpression> identifier_expression = std::static_pointer_cast<fluke::CompiledTimeIdentifierExpression>(expr);
+            std::cout << identifier_expression->symbol();
+            break;
+        } case fluke::CompiledTimeNodeType::BOOLEAN: {
+            const std::shared_ptr<fluke::CompiledTimeBooleanExpression> boolean_expression = std::static_pointer_cast<fluke::CompiledTimeBooleanExpression>(expr);
+            std::cout << (boolean_expression->value() ? "true" : "false");
+            break;
         } default:
-            debug_expr(std::static_pointer_cast<fluke::Expression>(stmt));
+            std::cout << "fuck you it broke hahahahhaha\n";
+            break;
+    }
+}
+
+void debug_constant_folder_stmt(const std::shared_ptr<fluke::CompiledTimeNode> &stmt, const size_t indentation = 0) {
+    for (size_t i = 0; i < indentation; i++) {
+        std::cout << "    ";
+    }
+    
+    switch (stmt->type()) {
+        case fluke::CompiledTimeNodeType::BLOCK_STATEMENT: {
+            const std::shared_ptr<fluke::CompiledTimeBlockStatement> block_statement = std::static_pointer_cast<fluke::CompiledTimeBlockStatement>(stmt);
+            std::cout << "(BLOCK STATEMENT, len=" << block_statement->body().size() << ") {\n";
+            for (const std::shared_ptr<fluke::CompiledTimeNode> &line : block_statement->body()) {
+                debug_constant_folder_stmt(line, indentation+1);
+                std::cout << "\n";
+            }
+
+            for (size_t i = 0; i < indentation; i++) {
+                std::cout << "    ";
+            }
+            
+            std::cout << "}";
+            break;
+        } default: {
+            const std::shared_ptr<fluke::CompiledTimeExpression> expr = std::dynamic_pointer_cast<fluke::CompiledTimeExpression>(stmt);
+            if (expr) {
+                debug_constant_folder_expr(expr);
+            } else {
+                std::cout << "unimplemented constant folder node " << static_cast<int>(stmt->type());
+            }
+        }
     }
 }
 
@@ -231,8 +312,46 @@ int main(int argc, char* argv[]) {
             typechecker_error.display_error();
             return 1;
         }
-        
-        std::cout << "Transpiling '\033[1m" << file_name << "\033[0m' to C++ code is a \033[1m\033[32msuccess\033[0m because your code is better than \033[1m\033[32m99.999%\033[0m of Fluke coders in the \033[1mwhole world\033[0m!\n";
+
+        std::vector<fluke::Warning> warnings = typechecker.warnings();
+        if (warnings.empty()) {
+            std::cout << "Transpiling '\033[1m" << file_name << "\033[0m' to C++ code is a \033[1m\033[32msuccess\033[0m because your code is better than \033[1m\033[32m99.999%\033[0m of Fluke coders in the \033[1mwhole world\033[0m!\n";
+        } else {
+            std::sort(warnings.begin(), warnings.end(), [](const fluke::Warning &a, const fluke::Warning &b){
+                const fluke::Position a_start = a.start();
+                const fluke::Position b_start = b.start();
+                if (a_start.file_name() != b_start.file_name()) {
+                    return a_start.file_name() < b_start.file_name();
+                }
+
+                if (a_start.line() != b_start.line()) {
+                    return a_start.line() < b_start.line();
+                }
+
+                return a_start.column() < b_start.column();
+            });
+
+            for (const fluke::Warning &warning : warnings) {
+                warning.display_warning();
+                std::cout << "\n";
+            }
+
+            std::cout << "Your code received \033[1m" << warnings.size() << " \033[35mwarnings\033[0m. Scroll up to take a look at the warnings\n";
+        }
+
+        // only uncomment this when you need debugging on the typechecker
+        debug_stmt(ast.result(), 0ULL);
+        std::cout << "\n";
+
+        fluke::ConstantFolder constant_folder = fluke::ConstantFolder(ast.result());
+        const fluke::Result<std::shared_ptr<fluke::CompiledTimeBlockStatement>> passed_in_asm = constant_folder.fold();
+        if (!passed_in_asm.error().type().empty()) {
+            passed_in_asm.error().display_error();
+            return 1;
+        }
+
+        debug_constant_folder_stmt(passed_in_asm.result());
+        // im going to pass in passed_in_asm.result() which is a std::shared_ptr<fluke::CompiledTimeBlockStatement>
         return 0;
     }
 

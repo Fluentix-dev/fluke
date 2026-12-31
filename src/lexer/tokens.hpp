@@ -42,10 +42,10 @@ namespace fluke {
     struct Token {
     public:
         Token(const Position &start, const Position &end, const TokenType type, const std::string &value);
-        Position start() const;
-        Position end() const;
+        const Position& start() const;
+        const Position& end() const;
         TokenType type() const;
-        std::string value() const;
+        const std::string& value() const;
     private:
         Position start_;
         Position end_;

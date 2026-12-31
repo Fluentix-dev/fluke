@@ -4,19 +4,19 @@
 #include <string>
 namespace fluke {
     Error::Error(const Position &start, const Position &end, const std::string &type, const std::string &details) : start_(start), end_(end), type_(type), details_(details) {}
-    Position Error::start() const {
+    const Position& Error::start() const {
         return this->start_;
     }
 
-    Position Error::end() const {
+    const Position& Error::end() const {
         return this->end_;
     }
 
-    std::string Error::type() const {
+    const std::string& Error::type() const {
         return this->type_;
     }
 
-    std::string Error::details() const {
+    const std::string& Error::details() const {
         return this->details_;
     }
 

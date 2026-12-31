@@ -10,10 +10,10 @@ namespace fluke {
     struct Type {
     public:
         Type(const Position &start, const Position &end, const TypeType type);
-        Position start() const;
-        Position end() const;
+        const Position& start() const;
+        const Position& end() const;
         TypeType type() const;
-        virtual std::string string_representation() const;
+        virtual const std::string string_representation() const;
     private:
         Position start_;
         Position end_;
@@ -23,8 +23,8 @@ namespace fluke {
     struct IdentifierType : public Type {
     public:
         IdentifierType(const Position &start, const Position &end, const std::string &type_name);
-        std::string type_name() const;
-        std::string string_representation() const override;
+        const std::string& type_name() const;
+        const std::string string_representation() const override;
     private:
         std::string type_name_;
     };
